@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Word List</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f4f4;
+            padding: 20px;
+        }
+
+        input, button {
+            padding: 8px;
+            margin-right: 5px;
+        }
+
+        #controls {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        ul {
+            margin-top: 20px;
+            background: #fff;
+            padding: 15px;
+            max-height: 500px;
+            overflow-y: auto;
+            border-radius: 5px;
+        }
+
+        li {
+            display: grid;
+            grid-template-columns: 1fr 120px 160px 70px;
+            gap: 10px;
+            padding: 6px 0;
+            border-bottom: 1px solid #eee;
+            align-items: center;
+            transition: background-color 1.5s ease;
+        }
+
+        li.highlight {
+            background-color: #fff3b0;
+        }
+
+        .user {
+            font-weight: bold;
+            text-align: center;
+        }
+
+        .date {
+            font-size: 12px;
+            color: #777;
+            text-align: right;
+        }
+
+        .delete-btn {
+            background: #e74c3c;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        #app {
+            display: none;
+        }
+
+        #adminPanel {
+            margin-top: 15px;
+            background: #fff;
+            padding: 15px;
+            border-radius: 5px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 120px;
+        }
+    </style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginBox">
+    <h2>Вечер в хату</h2>
+    <input id="loginInput" placeholder="Масть"><br>
+    <input id="passwordInput" type="password" placeholder="Погоняло"><br>
+    <button onclick="doLogin()">Заехать в хату</button>
+    <div id="loginMessage"></div>
+</div>
+
+<!-- APP -->
+<div id="app">
+    <h2>Список Шиндлера</h2>
+    <div><b>В хату заехал:</b> <span id="currentUserLabel"></span></div>
+
+    <!-- ADMIN PANEL -->
+    <div id="adminPanel" style="display:none">
+        <h3>Admin Panel</h3>
+        <input type="date" id="adminDate">
+        <button onclick="copyByDate()">Copy</button>
+        <textarea id="adminOutput" readonly></textarea>
+    </div>
+
+    <br>
+
+    <!-- CONTROLS -->
+    <div id="controls">
+        <div>
+            <input id="wordInput" placeholder="Впиши объект">
+            <button onclick="addWord()">в общак</button>
+        </div>
+
+        <div>
+            <input id="searchInput" placeholder="найти дело...">
+            <button onclick="renderList()">пошуршать</button>
+        </div>
+    </div>
+
+    <ul id="wordList"></ul>
+</div>
+
+<script>
+    const users = {
+        lopatnik: { password: "winston", role: "user" },
+        blotota: { password: "strivoz", role: "user" },
+        boss: { password: "siga", role: "admin" }
+    };
+
+    let currentUser = null;
+    let currentRole = null;
+    let words = JSON.parse(localStorage.getItem("words")) || [];
+    let lastAddedIndex = null;
+
+    const loginBox = document.getElementById("loginBox");
+    const appBox = document.getElementById("app");
+    const loginMessage = document.getElementById("loginMessage");
+    const currentUserLabel = document.getElementById("currentUserLabel");
+    const wordList = document.getElementById("wordList");
+    const adminPanel = document.getElementById("adminPanel");
+
+    function doLogin() {
+        const login = loginInput.value.trim();
+        const password = passwordInput.value;
+
+        if (users[login] && users[login].password === password) {
+            currentUser = login;
+            currentRole = users[login].role;
+
+            loginBox.style.display = "none";
+            appBox.style.display = "block";
+            currentUserLabel.textContent = `${login} (${currentRole})`;
+
+            if (currentRole === "admin") {
+                adminPanel.style.display = "block";
+            }
+
+            renderList();
+        } else {
+            loginMessage.textContent = "Invalid login or password";
+            loginMessage.style.color = "red";
+        }
+    }
+
+    function getDateTime() {
+        return new Date().toLocaleString("en-GB");
+    }
+
+    function addWord() {
+        const input = document.getElementById("wordInput");
+        const word = input.value.trim();
+        if (!word) return;
+
+        if (words.some(w => w.text === word)) {
+            alert("Уже есть такое, малый");
+            return;
+        }
+
+        words.unshift({
+            text: word,
+            user: currentUser,
+            created: getDateTime()
+        });
+
+        lastAddedIndex = 0;
+
+        localStorage.setItem("Общак", JSON.stringify(words));
+        input.value = "";
+        renderList();
+    }
+
+    function renderList() {
+        const search = document.getElementById("searchInput").value.toLowerCase();
+        wordList.innerHTML = "";
+
+        words
+            .filter(w => w.text.toLowerCase().includes(search))
+            .forEach((item, index) => {
+                const li = document.createElement("li");
+
+                if (index === lastAddedIndex && search === "") {
+                    li.classList.add("highlight");
+                    setTimeout(() => li.classList.remove("highlight"), 1500);
+                }
+
+                li.innerHTML = `
+                    <span>${item.text}</span>
+                    <span class="user">${item.user}</span>
+                    <span class="date">${item.created}</span>
+                    ${
+                        currentRole === "admin"
+                        ? `<button class="delete-btn" onclick="deleteWord(${index})">Delete</button>`
+                        : `<span></span>`
+                    }
+                `;
+
+                wordList.appendChild(li);
+            });
+
+        lastAddedIndex = null;
+    }
+
+    function deleteWord(index) {
+        words.splice(index, 1);
+        localStorage.setItem("words", JSON.stringify(words));
+        renderList();
+    }
+
+    function copyByDate() {
+        const date = document.getElementById("adminDate").value;
+        if (!date) return;
+
+        const formattedDate = date.split("-").reverse().join("/");
+
+        const result = words
+            .filter(w => w.created.startsWith(formattedDate))
+            .map(w => w.text)
+            .join("\n");
+
+        adminOutput.value = result;
+        navigator.clipboard.writeText(result);
+    }
+</script>
+
+</body>
+</html>
